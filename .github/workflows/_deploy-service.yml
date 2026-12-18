@@ -49,14 +49,27 @@ jobs:
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+          SERVER_SSH_KNOWN_HOSTS: ${{ secrets.SERVER_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           if [ -z "$SERVER_HOST" ] || [ -z "$SERVER_USER" ] || { [ -z "$SERVER_SSH_KEY" ] && [ -z "$SERVER_PASSWORD" ]; }; then
             echo 'Server SSH secrets are not configured in the Server repository.' >&2
             exit 1
           fi
+          if [ -z "$SERVER_SSH_KNOWN_HOSTS" ]; then
+            echo 'SERVER_SSH_KNOWN_HOSTS must contain the pinned SSH host key before deployment.' >&2
+            exit 1
+          fi
           mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SERVER_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
           port="${SERVER_PORT:-22}"
+          known_host_target="$SERVER_HOST"
+          if [ "$port" != 22 ]; then known_host_target="[$SERVER_HOST]:$port"; fi
+          if ! ssh-keygen -F "$known_host_target" -f "$HOME/.ssh/known_hosts" >/dev/null; then
+            echo 'Pinned SSH host key does not match SERVER_HOST and SERVER_PORT.' >&2
+            exit 1
+          fi
           key_args=()
           if [ -n "$SERVER_SSH_KEY" ]; then
             printf '%s\n' "$SERVER_SSH_KEY" > "$HOME/.ssh/server_deploy_key"
@@ -70,7 +83,7 @@ jobs:
           else
             auth=(ssh "${key_args[@]}")
           fi
-          ssh_options=(-o BatchMode=no -o NumberOfPasswordPrompts=1 -o ConnectTimeout=30 -o ServerAliveInterval=10 -o ServerAliveCountMax=180 -o TCPKeepAlive=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+          ssh_options=(-o BatchMode=no -o NumberOfPasswordPrompts=1 -o ConnectTimeout=30 -o ServerAliveInterval=10 -o ServerAliveCountMax=180 -o TCPKeepAlive=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$HOME/.ssh/known_hosts")
           if [ "$FORCE" = true ]; then force_arg=' -Force'; else force_arg=''; fi
           remote_script="$RUNNER_TEMP/${SERVICE}-deploy.ps1"
           cat > "$remote_script" <<PWSH
