@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
           mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
-          printf '%s\\n' "$SERVER_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$SERVER_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
           port="${SERVER_PORT:-22}"
           known_host_target="$SERVER_HOST"
